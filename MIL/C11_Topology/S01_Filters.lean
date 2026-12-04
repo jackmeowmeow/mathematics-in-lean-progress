@@ -3,18 +3,65 @@ import Mathlib.Topology.Instances.Real.Lemmas
 
 open Set Filter Topology
 
+--! # the sets here defines a filter on α
 def principal {α : Type*} (s : Set α) : Filter α
     where
   sets := { t | s ⊆ t }
-  univ_sets := sorry
-  sets_of_superset := sorry
-  inter_sets := sorry
+  univ_sets :=  subset_univ s
+  sets_of_superset := fun hU hUV ↦ Subset.trans hU hUV
+  inter_sets := fun hU hV ↦ subset_inter hU hV
+
+--! atTop is the filter of the tails of the natural numbers
+def atTop : Filter ℕ :=
+  { sets := { s | ∃ a, ∀ b, a ≤ b → b ∈ s }
+    univ_sets :=  by
+      use 1
+      simp
+    sets_of_superset := by
+      rintro U V ⟨ N ,hN ⟩  hUV
+      use N
+      tauto
+    inter_sets := by
+      rintro U V ⟨ N, hN ⟩ ⟨ M, hM ⟩
+      use max N M
+      intro b hb
+      rw [max_le_iff] at hb
+      constructor
+      tauto
+      tauto
+  }
+theorem atTop_is_not_principal : atTop ≠ Filter.principal { n | n ≥ 1 } := by
+  intro h
+  have htail : { n : ℕ | n ≥ 2 } ∈ atTop := ⟨2, fun b hb => hb⟩
+  rw [h] at htail
+  change { n : ℕ | n ≥ 1 } ⊆ { n : ℕ | n ≥ 2 } at htail
+  exact (by simp : (1 : ℕ) ∉ { n : ℕ | n ≥ 2 }) (htail (by simp))
+    have : max a 1 ≤ b := by
+      rw [max_le_iff]
+      constructor
+      exact le_trans (le_max_left a 1) hb
+      exact le_trans (le_max_right a 1) hb
+    tauto
+
 
 example : Filter ℕ :=
   { sets := { s | ∃ a, ∀ b, a ≤ b → b ∈ s }
-    univ_sets := sorry
-    sets_of_superset := sorry
-    inter_sets := sorry }
+    univ_sets :=  by
+      use 1
+      simp
+    sets_of_superset := by
+      rintro U V ⟨ N ,hN ⟩  hUV
+      use N
+      tauto
+    inter_sets := by
+      rintro U V ⟨ N, hN ⟩ ⟨ M, hM ⟩
+      use max N M
+      intro b hb
+      rw [max_le_iff] at hb
+      constructor
+      tauto
+      tauto
+  }
 
 def Tendsto₁ {X Y : Type*} (f : X → Y) (F : Filter X) (G : Filter Y) :=
   ∀ V ∈ G, f ⁻¹' V ∈ F
@@ -33,8 +80,12 @@ example {X Y : Type*} (f : X → Y) (F : Filter X) (G : Filter Y) :
     ∀ {α β γ} {f : Filter α} {m : α → β} {m' : β → γ}, map m' (map m f) = map (m' ∘ m) f)
 
 example {X Y Z : Type*} {F : Filter X} {G : Filter Y} {H : Filter Z} {f : X → Y} {g : Y → Z}
-    (hf : Tendsto₁ f F G) (hg : Tendsto₁ g G H) : Tendsto₁ (g ∘ f) F H :=
-  sorry
+    (hf : Tendsto₁ f F G) (hg : Tendsto₁ g G H) : Tendsto₁ (g ∘ f) F H := by
+    intro V hV
+    rw [preimage_comp]
+    apply hf
+    apply hg
+    exact hV
 
 variable (f : ℝ → ℝ) (x₀ y₀ : ℝ)
 
@@ -56,8 +107,34 @@ example : 𝓝 (x₀, y₀) = 𝓝 x₀ ×ˢ 𝓝 y₀ :=
 
 example (f : ℕ → ℝ × ℝ) (x₀ y₀ : ℝ) :
     Tendsto f atTop (𝓝 (x₀, y₀)) ↔
-      Tendsto (Prod.fst ∘ f) atTop (𝓝 x₀) ∧ Tendsto (Prod.snd ∘ f) atTop (𝓝 y₀) :=
-  sorry
+      Tendsto (Prod.fst ∘ f) atTop (𝓝 x₀) ∧ Tendsto (Prod.snd ∘ f) atTop (𝓝 y₀) := by
+        apply Iff.intro
+        · intro h
+          constructor
+          change map (Prod.fst ∘ f) atTop ≤ 𝓝 x₀
+          rw [<- map_map]
+          rw [map_le_iff_le_comap]
+          apply h.trans
+          rw [nhds_prod_eq]
+          apply inf_le_left
+          change map (Prod.snd ∘ f) atTop ≤ 𝓝 y₀
+          rw [<- map_map]
+          rw [map_le_iff_le_comap]
+          apply h.trans
+          rw [nhds_prod_eq]
+          apply inf_le_right
+        · intro h
+          rcases h with ⟨hx, hy⟩
+          change map f atTop ≤ 𝓝 (x₀, y₀)
+          rw [nhds_prod_eq]
+          change map f atTop ≤ comap Prod.fst (𝓝 x₀) ⊓ comap Prod.snd (𝓝 y₀)
+          apply le_inf
+          · rw [← map_le_iff_le_comap]
+            rw [map_map]
+            exact hx
+          · rw [← map_le_iff_le_comap]
+            rw [map_map]
+            exact hy
 
 example (x₀ : ℝ) : HasBasis (𝓝 x₀) (fun ε : ℝ ↦ 0 < ε) fun ε ↦ Ioo (x₀ - ε) (x₀ + ε) :=
   nhds_basis_Ioo_pos x₀
@@ -102,4 +179,3 @@ example (P Q R : ℕ → Prop) (hP : ∀ᶠ n in atTop, P n) (hQ : ∀ᶠ n in a
 example (u : ℕ → ℝ) (M : Set ℝ) (x : ℝ) (hux : Tendsto u atTop (𝓝 x))
     (huM : ∀ᶠ n in atTop, u n ∈ M) : x ∈ closure M :=
   sorry
-
